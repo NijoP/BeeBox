@@ -61,7 +61,8 @@ const uint8_t SHT45_MEASURE = 0xFD;   // high-precision measurement, 8.3 ms max
 const uint8_t RTC_ADDR = 0x52;        // RV-3028, not fitted. Only named in the scan.
 
 const unsigned long CYCLE_MS = 2000;
-const int PATCH_ID_SELECTED_MAX_MV = 900;   // one patch selected reads about 400 mV
+const int PATCH_ID_SELECTED_MIN_MV = 900;   // one patch selected reads about 1200 mV:
+const int PATCH_ID_SELECTED_MAX_MV = 1600;  // R44 10 k pull-up against R304 5.76 k on the patch
 const int PATCH_ID_IDLE_MIN_MV = 2400;      // nothing selected reads above 3 V
 
 TwoWire &busMain = Wire;
@@ -265,7 +266,7 @@ void report() {
       const int idIdle = analogReadMilliVolts(PIN_PATCH_ID);
       chainSelectFirst();
       const int idSel = analogReadMilliVolts(PIN_PATCH_ID);
-      const bool selected = idSel < PATCH_ID_SELECTED_MAX_MV && idIdle > PATCH_ID_IDLE_MIN_MV;
+      const bool selected = idSel > PATCH_ID_SELECTED_MIN_MV && idSel < PATCH_ID_SELECTED_MAX_MV && idIdle > PATCH_ID_IDLE_MIN_MV;
       say("  CHAIN     : power on, no fault. PATCH_ID %d mV idle, %d mV with patch 1 selected -> %s\n",
           idIdle, idSel,
           selected ? "patch 1 answers the select line"

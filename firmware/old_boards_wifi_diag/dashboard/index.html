@@ -96,7 +96,7 @@ function render(d) {
     ['Power', !c.wanted ? '<span class="warn">off by command</span>' : c.fault ? '<span class="bad">POWER FAULT, retrying</span>' : c.on ? '<span class="ok">on, no fault</span>' : 'off'],
     ['Fault count', c.fault_count ? `<span class="bad">${c.fault_count}</span>` : '0'],
     ['PATCH_ID idle', c.on ? `${c.id_idle_mv} mV <span class="dim">(expect above 2400)</span>` : '-'],
-    ['PATCH_ID selected', c.on ? `${c.id_sel_mv} mV <span class="dim">(expect about 400)</span>` : '-'],
+    ['PATCH_ID selected', c.on ? `${c.id_sel_mv} mV <span class="dim">(expect about 1200)</span>` : '-'],
     ['Patch 1 select', c.on ? yn(c.select_ok, 'answers', 'no reaction') : '-'],
   ]);
   const L = d.leds, colors = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd' }, names = { red: 'LED3 red (GPIO39)', green: 'LED4 green (GPIO40)', blue: 'LED5 blue (GPIO41)' };

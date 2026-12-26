@@ -62,7 +62,8 @@ const int PIN_PWR_BTN = 48;       // LOW = power button pressed
 const uint8_t SHT45_ADDR = 0x44;
 const uint8_t SHT45_MEASURE = 0xFD;
 const unsigned long CYCLE_MS = 2000;
-const int PATCH_ID_SELECTED_MAX_MV = 900;   // one patch selected reads about 400 mV
+const int PATCH_ID_SELECTED_MIN_MV = 900;   // one patch selected reads about 1200 mV:
+const int PATCH_ID_SELECTED_MAX_MV = 1600;  // R44 10 k pull-up against R304 5.76 k on the patch
 const int PATCH_ID_IDLE_MIN_MV = 2400;      // nothing selected reads above 3 V
 
 TwoWire &busMain = Wire;
@@ -296,7 +297,7 @@ void runSelftest() {
     const int idSel = analogReadMilliVolts(PIN_PATCH_ID);
     chainDeselectAll();
     addTest("PATCH_ID with nothing selected", idIdle > PATCH_ID_IDLE_MIN_MV, "%d mV (expected above %d mV)", idIdle, PATCH_ID_IDLE_MIN_MV);
-    addTest("Patch 1 answers select", idSel < PATCH_ID_SELECTED_MAX_MV, "%d mV when selected (expected about 400 mV)", idSel);
+    addTest("Patch 1 answers select", idSel > PATCH_ID_SELECTED_MIN_MV && idSel < PATCH_ID_SELECTED_MAX_MV, "%d mV when selected (expected about 1200 mV)", idSel);
   }
 
   int fails = 0;
@@ -362,7 +363,7 @@ void measure() {
       st.idIdleMv = analogReadMilliVolts(PIN_PATCH_ID);
       chainSelectFirst();
       st.idSelMv = analogReadMilliVolts(PIN_PATCH_ID);
-      const bool sel = st.idSelMv < PATCH_ID_SELECTED_MAX_MV && st.idIdleMv > PATCH_ID_IDLE_MIN_MV;
+      const bool sel = st.idSelMv > PATCH_ID_SELECTED_MIN_MV && st.idSelMv < PATCH_ID_SELECTED_MAX_MV && st.idIdleMv > PATCH_ID_IDLE_MIN_MV;
       if (sel != st.selectOk) addEvent(sel ? "Patch 1 answers the select line (%d mV)" : "Patch 1 no longer answers the select line (%d mV)", st.idSelMv);
       st.selectOk = sel;
       measureBus(busChain, PIN_CHAIN_SDA, PIN_CHAIN_SCL, st.patchBus, "Patch");

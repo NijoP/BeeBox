@@ -38,7 +38,7 @@ If the port does not appear or the upload fails to connect, put the board in dow
   MAIN  scan : 0x44(SHT45)
   RTC       : not fitted, skipped
   MAIN SHT45: 27.41 C  52.3 %RH
-  CHAIN     : power on, no fault. PATCH_ID 3120 mV idle, 400 mV with patch 1 selected -> patch 1 answers the select line
+  CHAIN     : power on, no fault. PATCH_ID 3120 mV idle, 1185 mV with patch 1 selected -> patch 1 answers the select line
   PATCH scan : 0x44(SHT45)
   PATCH SHT45: 27.02 C  54.0 %RH
   LEDs      : green heartbeat running, blue 1 flash (patch reading good), red off
@@ -78,7 +78,7 @@ This firmware writes all three GPIO LEDs LOW as its first action and clocks the 
 | Chain power enable | 7 | HIGH switches 3.3 V onto FPC1 pins 2, 3 |
 | Chain fault | 8 | LOW = over-current |
 | TOKEN / TOKEN_CLK | 11 / 12 | FPC1 pins 10 / 11. Select data and clock for the patch flip-flop U301 |
-| PATCH_ID sense | 3 | FPC1 pin 15. About 3.1 V idle, about 0.40 V with one patch selected |
+| PATCH_ID sense | 3 | FPC1 pin 15. About 3.1 V idle, about 1.2 V with one patch selected (10 kΩ pull-up R44 against 5.76 kΩ R304) |
 | I2S BCLK / WS / SD | 13 / 14 / 1 | Microphones not fitted: BCLK and WS held LOW, SD input |
 | VBAT sense / USB detect | 2 / 21 | Reported only |
 

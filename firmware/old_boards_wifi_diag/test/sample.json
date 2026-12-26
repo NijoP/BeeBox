@@ -56,7 +56,7 @@
   "fault": false,
   "fault_count": 0,
   "id_idle_mv": 3120,
-  "id_sel_mv": 401,
+  "id_sel_mv": 1185,
   "select_ok": true,
   "bus": {
    "sda_high": true,
