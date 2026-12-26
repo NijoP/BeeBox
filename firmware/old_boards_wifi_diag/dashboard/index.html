@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BeeBox old boards: live diagnostics</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1c2330; --dim:#5d6878; --line:#dde1e7; --ok:#1a7f4b; --bad:#c0392b; --warn:#b26a00; --accent:#2457c5; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12151b; --card:#1b2029; --ink:#e6e9ee; --dim:#98a2b3; --line:#2c3440; --ok:#4cc38a; --bad:#ff6b5e; --warn:#f0b35a; --accent:#7aa2ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0 12px 0 0; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; }
+  input { font:inherit; padding:6px 9px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); width:190px; }
+  button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  #link { margin-left:auto; font-weight:600; }
+  main { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:14px; padding:16px 20px 30px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; min-width:0; }
+  section.wide { grid-column:1 / -1; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); } .dim { color:var(--dim); }
+  .big { font-size:26px; font-weight:650; font-variant-numeric:tabular-nums; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; margin:0; }
+  dt { color:var(--dim); } dd { margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  ul { margin:0; padding-left:18px; } li { margin:3px 0; }
+  table { width:100%; border-collapse:collapse; } td, th { text-align:left; padding:4px 8px 4px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--dim); font-weight:500; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .lamp { display:inline-block; width:12px; height:12px; border-radius:50%; border:1px solid var(--dim); margin-right:6px; vertical-align:-1px; }
+  #log { max-height:260px; overflow:auto; font-variant-numeric:tabular-nums; }
+  .note { color:var(--dim); font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BeeBox old boards: live diagnostics</h1>
+  <label>Board address <input id="addr" placeholder="192.168.1.50 or beebox.local"></label>
+  <button id="connect">Connect</button>
+  <span id="link" class="dim">Not connected</span>
+</header>
+<main>
+  <section class="wide"><h2>Findings</h2><ul id="findings"><li class="dim">Enter the board address shown on its serial monitor (send <b>i</b>) and press Connect.</li></ul></section>
+
+  <section><h2>Main Controller sensor (U6)</h2><div id="mainBig" class="big dim">no data</div><dl id="mainDl"></dl></section>
+  <section><h2>Sensor Patch sensor (U305)</h2><div id="patchBig" class="big dim">no data</div><dl id="patchDl"></dl></section>
+
+  <section><h2>Chain port</h2><dl id="chainDl"></dl>
+    <div class="row"><button data-cmd="chain_on">Chain on</button><button data-cmd="chain_off">Chain off</button></div>
+    <div class="note">Switch the chain off before plugging or unplugging a patch.</div></section>
+
+  <section><h2>LEDs</h2><table id="leds"></table>
+    <div class="row"><button data-cmd="leds_auto" id="m_auto">Auto</button><button data-cmd="leds_off" id="m_all_off">Hold all off</button><button data-cmd="leds_on" id="m_all_on">Hold all on</button></div>
+    <div class="note">The board cannot see light. Use "Hold all off": if an LED is still lit on the bench, the cause is hardware. LED1 (power) and the patch LED are not on a GPIO.</div></section>
+
+  <section><h2>Power and resets</h2><dl id="powerDl"></dl><div class="row"><button data-cmd="reboot">Restart board</button></div></section>
+  <section><h2>Wi-Fi and firmware</h2><dl id="wifiDl"></dl></section>
+
+  <section class="wide"><h2>Pin self-test</h2><div id="stInfo" class="dim">not run yet</div><table id="tests"></table>
+    <div class="row"><button data-cmd="selftest">Run self-test</button></div></section>
+
+  <section class="wide"><h2>Event log (newest first)</h2><div id="log" class="dim">empty</div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const hex = a => '0x' + a.toString(16).toUpperCase().padStart(2, '0') + (a === 0x44 ? ' (SHT45)' : a === 0x52 ? ' (RTC)' : '');
+const yn = (v, good, bad) => v ? `<span class="ok">${good}</span>` : `<span class="bad">${bad}</span>`;
+const dl = (id, rows) => $(id).innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+const dur = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min` : s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
+const SHT_ERR = ['', 'no answer at 0x44', 'short read', 'CRC error', 'bus held low'];
+
+let base = '', timer = null, lastOk = 0, fails = 0;
+
+function busRows(b) {
+  return [
+    ['Bus lines', b.sda_high && b.scl_high ? '<span class="ok">both idle high</span>' : `<span class="bad">SDA ${b.sda_high ? 'high' : 'LOW'}, SCL ${b.scl_high ? 'high' : 'LOW'}</span>`],
+    ['Devices found', b.scanned ? (b.found.length ? b.found.map(hex).join(', ') : '<span class="bad">nothing answered</span>') : '<span class="bad">not scanned (bus stuck)</span>'],
+    ['Readings', `${b.ok_count} good, ${b.fail_count ? `<span class="bad">${b.fail_count} failed</span>` : '0 failed'}`],
+  ];
+}
+function big(id, b, active) {
+  const e = $(id);
+  if (!active) { e.className = 'big dim'; e.textContent = 'chain port is off'; }
+  else if (b.sht_ok) { e.className = 'big ok'; e.textContent = `${b.temp_c.toFixed(2)} °C   ${b.rh.toFixed(1)} %RH`; }
+  else { e.className = 'big bad'; e.textContent = 'FAILED: ' + SHT_ERR[b.sht_err]; }
+}
+
+function render(d) {
+  $('findings').innerHTML = d.findings.map(f => `<li class="${f.startsWith('No fault') ? 'ok' : 'bad'}">${esc(f)}</li>`).join('');
+  big('mainBig', d.main, true); dl('mainDl', busRows(d.main));
+  big('patchBig', d.chain.bus, d.chain.on); dl('patchDl', d.chain.on ? busRows(d.chain.bus) : []);
+  const c = d.chain;
+  dl('chainDl', [
+    ['Power', !c.wanted ? '<span class="warn">off by command</span>' : c.fault ? '<span class="bad">POWER FAULT, retrying</span>' : c.on ? '<span class="ok">on, no fault</span>' : 'off'],
+    ['Fault count', c.fault_count ? `<span class="bad">${c.fault_count}</span>` : '0'],
+    ['PATCH_ID idle', c.on ? `${c.id_idle_mv} mV <span class="dim">(expect above 2400)</span>` : '-'],
+    ['PATCH_ID selected', c.on ? `${c.id_sel_mv} mV <span class="dim">(expect about 400)</span>` : '-'],
+    ['Patch 1 select', c.on ? yn(c.select_ok, 'answers', 'no reaction') : '-'],
+  ]);
+  const L = d.leds, colors = { red: '#e5484d', green: '#30a46c', blue: '#3e63dd' }, names = { red: 'LED3 red (GPIO39)', green: 'LED4 green (GPIO40)', blue: 'LED5 blue (GPIO41)' };
+  $('leds').innerHTML = '<tr><th>LED</th><th>Firmware drives</th><th>Pin reads back</th></tr>' + ['red', 'green', 'blue'].map(k =>
+    `<tr><td><span class="lamp" style="background:${L[k].drive ? colors[k] : 'transparent'}"></span>${names[k]}</td><td>${L[k].drive ? 'HIGH (on)' : 'LOW (off)'}</td><td>${L[k].read === L[k].drive ? (L[k].read ? 'HIGH' : 'LOW') : `<span class="bad">${L[k].read ? 'HIGH' : 'LOW'} (mismatch: pin shorted)</span>`}</td></tr>`).join('');
+  for (const m of ['auto', 'all_off', 'all_on']) $('m_' + m).classList.toggle('on', L.mode === m);
+  const b = d.board;
+  dl('powerDl', [
+    ['Last reset cause', d.reset_reason.startsWith('brownout') || d.reset_reason.startsWith('crash') || d.reset_reason === 'watchdog' ? `<span class="bad">${esc(d.reset_reason)}</span>` : esc(d.reset_reason)],
+    ['Boots / brownouts / crashes', `${d.boot_count} / ${d.brownout_count ? `<span class="bad">${d.brownout_count}</span>` : 0} / ${d.crash_count ? `<span class="bad">${d.crash_count}</span>` : 0}`],
+    ['Running for', dur(d.uptime_s)],
+    ['USB power', b.usb ? 'present' : 'absent'],
+    ['Battery', `${b.vbat_v.toFixed(2)} V${b.vbat_v < 0.5 ? ' <span class="dim">(no battery)</span>' : ''}`],
+    ['Charger', b.charging ? 'charging' : 'idle'],
+    ['Power button line', b.pwr_btn_low ? 'LOW (pressed or shorted)' : 'released'],
+    ['GPIO0 (boot strap)', b.gpio0_high ? 'high' : '<span class="warn">LOW: will not start after a reset</span>'],
+  ]);
+  dl('wifiDl', [
+    ['Network', esc(d.wifi.ssid)], ['Board address', esc(d.wifi.ip)],
+    ['Signal', `${d.wifi.rssi} dBm ${d.wifi.rssi < -80 ? '<span class="warn">(weak)</span>' : ''}`],
+    ['Connection drops', d.wifi.drops ? `<span class="warn">${d.wifi.drops}</span>` : '0'],
+    ['Free memory', `${Math.round(d.heap_free / 1024)} kB (lowest ${Math.round(d.heap_min / 1024)} kB)`],
+    ['Firmware', esc(d.fw)], ['Measurement cycle', d.cycle],
+  ]);
+  const s = d.selftest;
+  $('stInfo').textContent = s.ran ? `Last run ${dur(d.uptime_s - s.at_s)} ago: ${s.tests.length} checks, ${s.tests.filter(t => !t.pass).length} failed` : 'not run yet';
+  $('tests').innerHTML = s.tests.length ? '<tr><th>Check</th><th>Result</th><th>Detail</th></tr>' + s.tests.map(t =>
+    `<tr><td>${esc(t.name)}</td><td>${yn(t.pass, 'pass', 'FAIL')}</td><td>${esc(t.detail)}</td></tr>`).join('') : '';
+  $('log').className = ''; $('log').innerHTML = d.events.length ? d.events.slice().reverse().map(e => `<div><span class="dim">${dur(e.t_s)}</span>  ${esc(e.text)}</div>`).join('') : '<span class="dim">empty</span>';
+}
+
+async function poll() {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+  try {
+    const r = await fetch(base + '/api/status', { signal: ctl.signal, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    render(await r.json()); lastOk = Date.now(); fails = 0;
+  } catch (e) { fails++; } finally { clearTimeout(t); }
+  const age = lastOk ? Math.round((Date.now() - lastOk) / 1000) : null, link = $('link');
+  if (fails === 0) { link.className = 'ok'; link.textContent = 'Live'; }
+  else if (lastOk) { link.className = 'bad'; link.textContent = `Board not answering for ${age} s (values below are old)`; }
+  else { link.className = 'bad'; link.textContent = 'No answer from that address'; }
+}
+
+function connect() {
+  let a = $('addr').value.trim().replace(/\/+$/, '');
+  if (!a) return;
+  if (!/^https?:\/\//.test(a)) a = 'http://' + a;
+  base = a; localStorage.setItem('beebox_addr', $('addr').value.trim());
+  lastOk = 0; fails = 0; $('link').className = 'dim'; $('link').textContent = 'Connecting...';
+  clearInterval(timer); poll(); timer = setInterval(poll, 1000);
+}
+
+document.querySelectorAll('button[data-cmd]').forEach(b => b.addEventListener('click', async () => {
+  if (!base) return;
+  if (b.dataset.cmd === 'reboot' && !confirm('Restart the board now?')) return;
+  try { await fetch(base + '/api/cmd?do=' + b.dataset.cmd, { method: 'POST' }); } catch (e) {}
+  poll();
+}));
+$('connect').addEventListener('click', connect);
+$('addr').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+$('addr').value = new URLSearchParams(location.search).get('board') || localStorage.getItem('beebox_addr') || '';
+if ($('addr').value) connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+{
+ "fw": "wifi-diag 1.0",
+ "uptime_s": 312,
+ "cycle": 156,
+ "boot_count": 7,
+ "brownout_count": 0,
+ "crash_count": 0,
+ "reset_reason": "power-on",
+ "heap_free": 250000,
+ "heap_min": 200000,
+ "wifi": {
+  "ssid": "Lab-2.4G",
+  "ip": "192.168.100.123",
+  "rssi": -67,
+  "drops": 4
+ },
+ "board": {
+  "usb": true,
+  "vbat_v": 3.92,
+  "gpio0_high": true,
+  "charging": true,
+  "pwr_btn_low": true
+ },
+ "leds": {
+  "mode": "auto",
+  "red": {
+   "drive": false,
+   "read": false
+  },
+  "green": {
+   "drive": true,
+   "read": true
+  },
+  "blue": {
+   "drive": false,
+   "read": false
+  }
+ },
+ "main": {
+  "sda_high": true,
+  "scl_high": true,
+  "scanned": true,
+  "found": [
+   68
+  ],
+  "sht_ok": true,
+  "sht_err": 0,
+  "temp_c": 27.41,
+  "rh": 52.3,
+  "ok_count": 123456,
+  "fail_count": 12
+ },
+ "chain": {
+  "wanted": true,
+  "on": true,
+  "fault": false,
+  "fault_count": 0,
+  "id_idle_mv": 3120,
+  "id_sel_mv": 401,
+  "select_ok": true,
+  "bus": {
+   "sda_high": true,
+   "scl_high": true,
+   "scanned": true,
+   "found": [],
+   "sht_ok": false,
+   "sht_err": 1,
+   "temp_c": 27.41,
+   "rh": 52.3,
+   "ok_count": 123456,
+   "fail_count": 12
+  }
+ },
+ "selftest": {
+  "ran": true,
+  "at_s": 12,
+  "tests": [
+   {
+    "name": "LED3 red net, pin released",
+    "pass": true,
+    "detail": "reads LOW: only the ESP32 pin can light it"
+   },
+   {
+    "name": "Chain power-up",
+    "pass": true,
+    "detail": "no fault with power on"
+   },
+   {
+    "name": "Chain SDA idles high",
+    "pass": false,
+    "detail": "LOW: shorted to ground, or pull-up R39 / GPIO6 path open"
+   }
+  ]
+ },
+ "findings": [
+  "Patch select works but its SHT45 (U305) does not answer: analog switch U302 or U305 solder joints."
+ ],
+ "events": [
+  {
+   "t_s": 0,
+   "text": "Boot 7, reset cause: power-on"
+  },
+  {
+   "t_s": 4,
+   "text": "Wi-Fi connected. Dashboard address: 192.168.100.123"
+  },
+  {
+   "t_s": 6,
+   "text": "Patch SHT45 FAILED: no answer"
+  }
+ ]
+}
